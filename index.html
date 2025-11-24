@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root {
+      --accent: #4f46e5;
+      --bar-thickness: 2px;
+      --radius: 16px;
+      --pos: 50%;
+      --hit: 44px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", Arial, sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      margin: 0;
+      padding: 32px;
+    }
+
+    .wrap {
+      max-width: 1000px;
+      margin: 0 auto;
+      display: grid;
+      gap: 32px;
+    }
+
+    h2 {
+      font-size: 16px;
+      font-weight: 600;
+      margin: 0 0 12px;
+      color: #475569;
+    }
+
+    .compare {
+      position: relative;
+    }
+
+    .stage {
+      position: relative;
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: #000;
+      box-shadow: 0 12px 30px rgba(2, 6, 23, .15);
+      aspect-ratio: 16/9;
+      user-select: none;
+    }
+
+    @media (max-width: 640px) {
+      .stage {
+        aspect-ratio: 4/3;
+      }
+    }
+
+    .stage img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      pointer-events: none;
+    }
+
+    .compare[data-fore="right"] .stage [data-right] {
+      clip-path: inset(0 0 0 var(--pos));
+      z-index: 2;
+    }
+
+    .compare[data-fore="right"] .stage [data-left] {
+      z-index: 1;
+    }
+
+    .compare[data-fore="left"] .stage [data-left] {
+      clip-path: inset(0 calc(100% - var(--pos)) 0 0);
+      z-index: 2;
+    }
+
+    .compare[data-fore="left"] .stage [data-right] {
+      z-index: 1;
+    }
+
+    .handle {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .handle::before {
+      content: "";
+      position: absolute;
+      left: var(--pos);
+      top: 0;
+      bottom: 0;
+      transform: translateX(-50%);
+      width: var(--bar-thickness);
+      background: rgba(255, 255, 255, .92);
+      box-shadow: 0 0 0 1px rgba(15, 23, 42, .08) inset;
+    }
+
+    .handle-svg {
+      position: absolute;
+      left: var(--pos);
+      top: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      filter: drop-shadow(0 2px 8px rgba(0, 0, 0, .3));
+    }
+
+    .grab {
+      position: absolute;
+      left: var(--pos);
+      top: 0;
+      transform: translateX(-50%);
+      width: var(--hit);
+      height: 100%;
+      cursor: ew-resize;
+      z-index: 5;
+      background: transparent;
+      border: 0;
+      padding: 0;
+      margin: 0;
+    }
+
+    .grab:focus-visible {
+      outline: 3px solid rgba(79, 70, 229, .4);
+      outline-offset: 2px;
+    }
+
+    .grab:hover ~ .handle-svg {
+      filter: drop-shadow(0 4px 12px rgba(0, 0, 0, .4));
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div>
+      <section class="compare" data-fore="right" data-start="60" data-handle-style="circle" aria-label="Compare Image">
+        <div class="stage" role="img" aria-label="Compare Image">
+          <img data-left src="" alt="Left Image" />
+          <img data-right src="" alt="Right Image" />
+          <div class="handle" aria-hidden="true">
+            <svg class="handle-svg" width="40" height="40" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="20" cy="20" r="18" fill="white" opacity="0.95"/>
+              <circle cx="20" cy="20" r="18" fill="none" stroke="rgba(15, 23, 42, 0.1)" stroke-width="1"/>
+              <!-- Left arrow -->
+              <path d="M10 20 L16 14 L16 17 L24 17 L24 14 L30 20 L24 26 L24 23 L16 23 L16 26 Z" fill="#334155"/>
+            </svg>
+          </div>
+          <button class="grab" role="slider" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="60"></button>
+        </div>
+      </section>
+    </div>
+  <script>
+    (function() {
+      'use strict';
+
+      function clamp(value) {
+        const num = Number(value);
+        return isNaN(num) ? 50 : Math.min(100, Math.max(0, num));
+      }
+
+      function ensureUnit(value) {
+        if (value == null) return null;
+        const str = String(value);
+        if (str.endsWith('px') || str.endsWith('%')) return str;
+        return str + 'px';
+      }
+
+      function setPosition(root, percent) {
+        const value = clamp(percent);
+        root.style.setProperty('--pos', value + '%');
+        
+        const grab = root.querySelector('.grab');
+        if (grab) {
+          grab.setAttribute('aria-valuenow', Math.round(value));
+        }
+      }
+
+      function pointerToPercent(stage, event) {
+        const rect = stage.getBoundingClientRect();
+        const x = (event.clientX - rect.left) / rect.width;
+        return clamp(x * 100);
+      }
+
+      function initKeyboard(grab, section) {
+        const stepSize = {
+          'ArrowLeft': -2,
+          'ArrowRight': 2,
+          'PageUp': -10,
+          'PageDown': 10
+        };
+
+        grab.addEventListener('keydown', (e) => {
+          let currentValue = parseFloat(getComputedStyle(section).getPropertyValue('--pos')) || 50;
+
+          if (e.key === 'Home') {
+            currentValue = 0;
+          } else if (e.key === 'End') {
+            currentValue = 100;
+          } else if (stepSize[e.key]) {
+            currentValue += stepSize[e.key];
+          } else {
+            return;
+          }
+
+          e.preventDefault();
+          setPosition(section, currentValue);
+        });
+      }
+
+      function parseParams() {
+        const params = new URLSearchParams(location.search);
+        
+        if (location.hash) {
+          const hashParams = new URLSearchParams(location.hash.slice(1));
+          hashParams.forEach((value, key) => {
+            if (!params.has(key)) {
+              params.set(key, value);
+            }
+          });
+        }
+        
+        return params;
+      }
+
+      function applyParams(section, params) {
+        const leftImg = params.get('left');
+        const rightImg = params.get('right');
+        if (leftImg) {
+          section.querySelector('[data-left]').src = leftImg;
+        }
+        if (rightImg) {
+          section.querySelector('[data-right]').src = rightImg;
+        }
+
+        const fore = params.get('fore');
+        if (fore === 'left' || fore === 'right') {
+          section.dataset.fore = fore;
+        }
+
+        const style = section.style;
+        const bar = ensureUnit(params.get('bar'));
+        const hit = ensureUnit(params.get('hit'));
+        const radius = ensureUnit(params.get('radius'));
+        
+        if (bar) style.setProperty('--bar-thickness', bar);
+        if (hit) style.setProperty('--hit', hit);
+        if (radius) style.setProperty('--radius', radius);
+
+        const ratio = params.get('ratio');
+        if (ratio) {
+          const stage = section.querySelector('.stage');
+          const ratioStr = String(ratio).trim();
+          
+          if (ratioStr.includes('/')) {
+            const [a, b] = ratioStr.split('/').map(parseFloat);
+            if (a && b) {
+              stage.style.aspectRatio = String(a / b);
+            }
+          } else {
+            const num = parseFloat(ratioStr);
+            if (!isNaN(num) && num > 0) {
+              stage.style.aspectRatio = String(num);
+            }
+          }
+        }
+
+        const start = params.get('start');
+        if (start != null) {
+          setPosition(section, start);
+        }
+      }
+
+      function initDrag(section, stage, grab) {
+        let isActive = false;
+
+        const handleMove = (e) => {
+          if (!isActive) return;
+          setPosition(section, pointerToPercent(stage, e));
+        };
+
+        const handleEnd = () => {
+          isActive = false;
+          window.removeEventListener('pointermove', handleMove);
+          window.removeEventListener('pointerup', handleEnd);
+          window.removeEventListener('pointercancel', handleEnd);
+        };
+
+        grab.addEventListener('pointerdown', (e) => {
+          isActive = true;
+          
+          try {
+            grab.setPointerCapture(e.pointerId);
+          } catch (err) {
+          }
+
+          setPosition(section, pointerToPercent(stage, e));
+          window.addEventListener('pointermove', handleMove);
+          window.addEventListener('pointerup', handleEnd);
+          window.addEventListener('pointercancel', handleEnd);
+        });
+      }
+
+      function initCompare(section) {
+        const stage = section.querySelector('.stage');
+        const grab = section.querySelector('.grab');
+        const params = parseParams();
+
+        const initialPos = clamp(
+          section.dataset.start || 
+          (grab && grab.getAttribute('aria-valuenow')) || 
+          50
+        );
+        setPosition(section, initialPos);
+
+        applyParams(section, params);
+
+        initKeyboard(grab, section);
+        initDrag(section, stage, grab);
+      }
+
+      document.querySelectorAll('.compare').forEach(initCompare);
+    })();
+  </script>
+</body>
+</html>
