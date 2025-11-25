@@ -273,6 +273,13 @@
           }
         }
 
+        const height = params.get('height');
+        if (height) {
+          const stage = section.querySelector('.stage');
+          stage.style.aspectRatio = 'auto';
+          stage.style.height = ensureUnit(height);
+        }
+
         const start = params.get('start');
         if (start != null) {
           setPosition(section, start);
